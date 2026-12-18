@@ -7,5 +7,5 @@ Please check [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) before fork.
 Supported:
  - OS: Linux, Windows, macOS (WIP)
  - Arch: x86 (WIP), amd64, aarch64 (WIP)
- - backend: llvm (WIP), capstone (WIP), binutils
+ - backend: llvm (WIP), capstone, binutils
  - Jdk: 25, latest (WIP)
