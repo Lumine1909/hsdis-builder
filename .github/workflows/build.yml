@@ -1,0 +1,148 @@
+name: Build hsdis (Custom)
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Target operating system
+        type: choice
+        required: true
+        default: windows
+        options:
+          - windows
+          - linux
+      arch:
+        description: Target architecture
+        type: choice
+        required: true
+        default: amd64
+        options:
+          - amd64
+      backend:
+        description: Disassembler backend
+        type: choice
+        required: true
+        default: capstone
+        options:
+          - capstone
+          - binutils
+      jdk:
+        description: Target JDK version
+        type: choice
+        required: true
+        default: "25"
+        options:
+          - "25"
+
+jobs:
+  resolve:
+    name: Resolve build configuration
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.cfg.outputs.RUNNER }}
+      boot_jdk: ${{ steps.cfg.outputs.BOOT_JDK }}
+      artifact_name: ${{ steps.cfg.outputs.ARTIFACT_NAME }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve configuration
+        id: cfg
+        run: |
+          bash script/resolve-config.sh \
+            --os "${{ inputs.os }}" \
+            --arch "${{ inputs.arch }}" \
+            --backend "${{ inputs.backend }}" \
+            --jdk "${{ inputs.jdk }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build hsdis (${{ inputs.os }}-${{ inputs.arch }}-${{ inputs.backend }}-jdk${{ inputs.jdk }})
+    needs: resolve
+    runs-on: ${{ needs.resolve.outputs.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Boot JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ needs.resolve.outputs.boot_jdk }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential autoconf cmake texinfo libgmp-dev libmpfr-dev libmpc-dev \
+            pkg-config zip unzip curl ca-certificates jq \
+            libx11-dev libxext-dev libxrender-dev libxrandr-dev libxtst-dev \
+            libxt-dev libcups2-dev libfontconfig1-dev libasound2-dev
+
+      - name: Set up MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Set up Cygwin (Windows)
+        if: runner.os == 'Windows'
+        uses: cygwin/cygwin-install-action@v6
+        with:
+          install-dir: D:\cygwin
+          packages: >-
+            autoconf
+            make
+            zip
+            unzip
+            diffutils
+            tar
+            xz
+            curl
+            git
+            jq
+            gcc-core
+            mingw64-x86_64-gcc-core
+            mingw64-x86_64-gcc-g++
+            mingw64-x86_64-zlib
+            zlib-devel
+            texinfo
+
+      - name: Build and package hsdis (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -e
+          bash script/resolve-config.sh \
+            --os "${{ inputs.os }}" \
+            --arch "${{ inputs.arch }}" \
+            --backend "${{ inputs.backend }}" \
+            --jdk "${{ inputs.jdk }}" > build.env
+          set -a; source build.env; set +a
+          cat build.env >> "$GITHUB_ENV"
+          bash script/fetch-sources.sh
+          bash script/build-hsdis.sh
+          bash script/package-artifact.sh
+
+      - name: Build and package hsdis (Windows)
+        if: runner.os == 'Windows'
+        shell: D:\cygwin\bin\bash.exe --login -o igncr {0}
+        env:
+          CHERE_INVOKING: "1"
+        run: |
+          set -e
+          bash script/resolve-config.sh \
+            --os "${{ inputs.os }}" \
+            --arch "${{ inputs.arch }}" \
+            --backend "${{ inputs.backend }}" \
+            --jdk "${{ inputs.jdk }}" > build.env
+          set -a; source build.env; set +a
+          cat build.env >> "$GITHUB_ENV"
+          bash script/fetch-sources.sh
+          bash script/build-hsdis.sh
+          bash script/package-artifact.sh
+
+      - name: Upload hsdis artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.resolve.outputs.artifact_name }}
+          path: dist/${{ needs.resolve.outputs.artifact_name }}
+          if-no-files-found: error

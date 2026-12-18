@@ -1,0 +1,79 @@
+{
+  "jdk": {
+    "25": {
+      "repo": "https://github.com/openjdk/jdk25u.git",
+      "ref": "jdk-25-ga",
+      "boot_jdk": "25",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "status": "supported"
+    },
+    "latest": {
+      "repo": "https://github.com/openjdk/jdk.git",
+      "ref": "master",
+      "boot_jdk": "25",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "status": "wip"
+    }
+  },
+  "backends": {
+    "binutils": {
+      "version": "2.43.1",
+      "url": "https://ftp.gnu.org/gnu/binutils/binutils-2.43.1.tar.xz",
+      "mirror_url": "https://ftpmirror.gnu.org/gnu/binutils/binutils-2.43.1.tar.xz",
+      "sha256": "13f74202a3c4c51118b797a39ea4200d3f6cfbe224da6d1d95bb938480132dfd",
+      "license": "GPL-3.0-or-later",
+      "status": "supported"
+    },
+    "capstone": {
+      "version": "5.0.5",
+      "repo": "https://github.com/capstone-engine/capstone.git",
+      "ref": "5.0.5",
+      "license": "BSD-3-Clause",
+      "status": "supported"
+    },
+    "llvm": {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "status": "wip"
+    }
+  },
+  "platforms": {
+    "linux": {
+      "runner": "ubuntu-latest",
+      "ext": ".so",
+      "status": "supported"
+    },
+    "windows": {
+      "runner": "windows-latest",
+      "ext": ".dll",
+      "status": "supported"
+    },
+    "macos": {
+      "runner": "macos-latest",
+      "ext": ".dylib",
+      "status": "wip"
+    }
+  },
+  "arches": {
+    "amd64": {
+      "openjdk_cpu": "x86_64",
+      "hsdis_arch": "amd64",
+      "status": "supported"
+    },
+    "x86": {
+      "openjdk_cpu": "x86",
+      "hsdis_arch": "i386",
+      "status": "wip"
+    },
+    "aarch64": {
+      "openjdk_cpu": "aarch64",
+      "hsdis_arch": "aarch64",
+      "status": "wip"
+    }
+  },
+  "exclude": [
+    {
+      "os": "windows",
+      "backend": "binutils"
+    }
+  ]
+}

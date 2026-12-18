@@ -1,0 +1,117 @@
+name: Build All hsdis Targets
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  prepare-matrix:
+    name: Generate build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate matrix from config
+        id: set-matrix
+        run: bash script/generate-matrix.sh >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build hsdis (${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.backend }}-jdk${{ matrix.jdk }})
+    needs: prepare-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Boot JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.boot_jdk }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential autoconf cmake texinfo libgmp-dev libmpfr-dev libmpc-dev \
+            pkg-config zip unzip curl ca-certificates jq \
+            libx11-dev libxext-dev libxrender-dev libxrandr-dev libxtst-dev \
+            libxt-dev libcups2-dev libfontconfig1-dev libasound2-dev
+
+      - name: Set up MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Set up Cygwin (Windows)
+        if: runner.os == 'Windows'
+        uses: cygwin/cygwin-install-action@v6
+        with:
+          install-dir: D:\cygwin
+          packages: >-
+            autoconf
+            make
+            zip
+            unzip
+            diffutils
+            tar
+            xz
+            curl
+            git
+            jq
+            gcc-core
+            mingw64-x86_64-gcc-core
+            mingw64-x86_64-gcc-g++
+            mingw64-x86_64-zlib
+            zlib-devel
+            texinfo
+
+      - name: Build and package hsdis (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -e
+          bash script/resolve-config.sh \
+            --os "${{ matrix.os }}" \
+            --arch "${{ matrix.arch }}" \
+            --backend "${{ matrix.backend }}" \
+            --jdk "${{ matrix.jdk }}" > build.env
+          set -a; source build.env; set +a
+          cat build.env >> "$GITHUB_ENV"
+          bash script/fetch-sources.sh
+          bash script/build-hsdis.sh
+          bash script/package-artifact.sh
+
+      - name: Build and package hsdis (Windows)
+        if: runner.os == 'Windows'
+        shell: D:\cygwin\bin\bash.exe --login -o igncr {0}
+        env:
+          CHERE_INVOKING: "1"
+        run: |
+          set -e
+          bash script/resolve-config.sh \
+            --os "${{ matrix.os }}" \
+            --arch "${{ matrix.arch }}" \
+            --backend "${{ matrix.backend }}" \
+            --jdk "${{ matrix.jdk }}" > build.env
+          set -a; source build.env; set +a
+          cat build.env >> "$GITHUB_ENV"
+          bash script/fetch-sources.sh
+          bash script/build-hsdis.sh
+          bash script/package-artifact.sh
+
+      - name: Upload hsdis artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hsdis-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.backend }}-jdk${{ matrix.jdk }}
+          path: dist/hsdis-${{ matrix.os }}-${{ matrix.arch }}-${{ matrix.backend }}-jdk${{ matrix.jdk }}
+          if-no-files-found: error
