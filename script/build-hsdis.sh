@@ -126,6 +126,77 @@ run_clean_env() {
   env -i "${clean_env[@]}" "$@"
 }
 
+if [[ "$TARGET_BACKEND" == "binutils" ]] && command -v cygpath >/dev/null 2>&1; then
+  echo "Building binutils and hsdis directly with MinGW-w64 for Windows..."
+  BINUTILS_BUILD="$ABS_WORKDIR/binutils-build"
+  BINUTILS_INSTALL="$ABS_WORKDIR/binutils-install"
+  mkdir -p "$BINUTILS_BUILD" "$BINUTILS_INSTALL"
+
+  pushd "$BINUTILS_BUILD" >/dev/null
+  run_clean_env "$BINUTILS_DIR/configure" \
+    --prefix="$BINUTILS_INSTALL" \
+    --host=x86_64-w64-mingw32 \
+    --target=x86_64-w64-mingw32 \
+    --disable-nls \
+    --disable-werror \
+    --enable-install-libiberty \
+    --with-system-zlib \
+    CFLAGS="-Duint=unsigned -O2"
+  run_clean_env make -j"$(nproc)" all-bfd all-opcodes all-libiberty all-libsframe
+  run_clean_env make install-bfd install-opcodes install-libiberty install-libsframe
+  popd >/dev/null
+
+  HSDIS_CC="x86_64-w64-mingw32-g++"
+  HSDIS_SRC="$JDK_DIR/src/utils/hsdis/binutils/hsdis-binutils.cpp"
+  if [[ ! -f "$HSDIS_SRC" ]]; then
+    HSDIS_SRC="$JDK_DIR/src/utils/hsdis/binutils/hsdis-binutils.c"
+    HSDIS_CC="x86_64-w64-mingw32-gcc"
+  fi
+
+  LIBIBERTY_A="$BINUTILS_INSTALL/lib/libiberty.a"
+  if [[ ! -f "$LIBIBERTY_A" ]]; then
+    LIBIBERTY_A="$BINUTILS_BUILD/libiberty/libiberty.a"
+  fi
+
+  LINK_LIBS=(
+    "$BINUTILS_INSTALL/lib/libopcodes.a"
+    "$BINUTILS_INSTALL/lib/libbfd.a"
+    "$LIBIBERTY_A"
+  )
+  if [[ -f "$BINUTILS_INSTALL/lib/libsframe.a" ]]; then
+    LINK_LIBS+=("$BINUTILS_INSTALL/lib/libsframe.a")
+  elif [[ -f "$BINUTILS_BUILD/libsframe/.libs/libsframe.a" ]]; then
+    LINK_LIBS+=("$BINUTILS_BUILD/libsframe/.libs/libsframe.a")
+  fi
+
+  EXTRA_CFLAGS=()
+  if [[ -f "$JDK_DIR/make/autoconf/lib-hsdis.m4" ]]; then
+    while IFS= read -r def_flag; do
+      [[ -n "$def_flag" ]] && EXTRA_CFLAGS+=("$def_flag")
+    done < <(grep -oE -- '-D[A-Za-z_][A-Za-z0-9_]*' "$JDK_DIR/make/autoconf/lib-hsdis.m4" | sort -u || true)
+  fi
+
+  run_clean_env "$HSDIS_CC" \
+    -O2 -s -shared \
+    -static -static-libgcc \
+    -D_WIN32 -DWIN32 -DNDEBUG -D_WINDOWS \
+    -D"LIBARCH_${HSDIS_ARCH:-amd64}" \
+    -DPACKAGE='"hsdis"' -DPACKAGE_VERSION='"1.0"' \
+    "${EXTRA_CFLAGS[@]}" \
+    -I"$JDK_DIR/src/utils/hsdis" \
+    -I"$JDK_DIR/src/utils/hsdis/binutils" \
+    -I"$JDK_DIR/src/java.base/share/native/include" \
+    -I"$JDK_DIR/src/java.base/windows/native/include" \
+    -I"$BINUTILS_INSTALL/include" \
+    "$HSDIS_SRC" \
+    "${LINK_LIBS[@]}" \
+    -lz \
+    -o "$OUT_DIR/$HSDIS_FILENAME"
+
+  echo "Successfully built: $OUT_DIR/$HSDIS_FILENAME"
+  exit 0
+fi
+
 pushd "$JDK_DIR" >/dev/null
 
 echo "Configuring OpenJDK for hsdis ($TARGET_BACKEND)..."

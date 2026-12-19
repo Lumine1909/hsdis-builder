@@ -70,10 +70,5 @@
       "status": "wip"
     }
   },
-  "exclude": [
-    {
-      "os": "windows",
-      "backend": "binutils"
-    }
-  ]
+  "exclude": []
 }
